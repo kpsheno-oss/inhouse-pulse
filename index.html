@@ -129,35 +129,14 @@ h2 small{font-family:var(--body);font-weight:400;letter-spacing:0;text-transform
 .demo{font-size:11px;color:var(--muted);border:1px dashed var(--line2);border-radius:10px;padding:8px 12px;margin-bottom:14px}
 @media (prefers-reduced-motion:reduce){.refresh.spin svg{animation:none}}
 /* закрытие: статус (только просмотр) */
-details.crd{border-top:1px solid var(--line)}
-details.crd:first-child{border-top:0}
-details.crd>summary{list-style:none;cursor:pointer;border-top:0;padding-top:13px}
-details.crd:first-child>summary{padding-top:2px}
-details.crd>summary::-webkit-details-marker{display:none}
-details.crd[open]>summary .t{color:var(--y)}
-.crd-b{display:flex;flex-direction:column;gap:8px;padding:0 0 14px}
 .cballs{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
 .cball{display:flex;flex-direction:column;gap:2px;text-align:left;background:var(--card2);border:1px solid var(--line);border-top:3px solid var(--c);border-radius:14px;padding:10px 12px;color:var(--ink);font:inherit;cursor:pointer}
 .cball[aria-pressed="true"]{outline:2px solid var(--c);outline-offset:-1px}
 .cball .n{font-weight:300;font-size:24px;line-height:1.1}
 .cball .l{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.cball .x{font-size:11px;color:var(--red);font-weight:700}
-.cdots{display:inline-flex;gap:3px}
-.cdots i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--line2)}
-.cdots i.done{background:var(--green);border-color:var(--green)}
-.cdots i.skip{border-style:dashed;opacity:.6}
-.cdots i.cur{border-color:var(--c);background:var(--c);opacity:.85}
 .copy:disabled{opacity:.5}
 .clink{background:none;border:0;color:var(--muted);font:600 12px var(--body);text-decoration:underline;cursor:pointer;padding:4px 2px}
 .cnote{background:var(--card2);border-left:3px solid var(--y);border-radius:4px 12px 12px 4px;padding:10px 12px;font-size:13px}
-.csteps{display:flex;flex-direction:column;background:var(--card2);border-radius:16px;padding:4px 12px}
-.cstep{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.cstep:first-child{border-top:0}
-.cstep>i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--line2)}
-.cstep.done>i{background:var(--green);border-color:var(--green)}
-.cstep.skip>i{border-style:dashed}.cstep.skip .t{color:var(--muted);text-decoration:line-through}
-.cstep.cur>i{background:var(--c);border-color:var(--c)}
-.cstep .t{font-weight:600;font-size:13px}.cstep .s{font-size:11.5px;color:var(--muted)}
 .crow .t{font-size:14px}
 #v-close h2 small{margin-left:auto}
 .copy:disabled{cursor:default}
@@ -453,225 +432,97 @@ function renderLoad(){
   const pm = $('#projMore'); if (pm) pm.onclick = ()=>{projAll=!projAll; renderLoad(); drawHours();};
 }
 
-/* ---------- Закрытие: только статус ----------
-   Работу по закрытию (отметки шагов, напоминания, настройка месяца) ведут вне Пульса.
-   Здесь — статус закрытия: по умолчанию за прошлый месяц, в списке — все месяцы:
-   рабочие месяцы из базы Пульса и старые листы «Закрытие …» из таблицы. */
+/* ---------- Закрытие: только статус, как в таблице «Статус закрытие» ----------
+   Всего · Жду УПД · Нет сметы / отчёта · Жду уточнения / вносим правки · Готово и направлено · В ЭДО,
+   ниже — клиенты со статусом. Источник: лист «Закрытие …» из таблицы; если листа за месяц нет —
+   месяц из базы Пульса, статус считается по отмеченным шагам. По умолчанию — прошлый месяц. */
 const STATUS = {
-  'Не начато':['p-grey','var(--muted)'], 'Нет сметы / отчёта':['p-red','var(--red)'], 'Жду УПД':['p-orange','var(--orange)'],
-  'Жду уточнения / вносим правки':['p-orange','var(--orange)'], 'Готово и направлено':['p-y','var(--y)'], 'В ЭДО':['p-green','var(--green)']
+  'Жду УПД':['p-orange','var(--orange)'], 'Нет сметы / отчёта':['p-red','var(--red)'],
+  'Жду уточнения / вносим правки':['p-orange','var(--orange)'], 'Готово и направлено':['p-y','var(--y)'],
+  'В ЭДО':['p-green','var(--green)'], 'Не начато':['p-grey','var(--muted)']
 };
-const CH_AM = 'Через аккаунта: правки в чате';
-const WHO = { am:['Аккаунт','#FF9B3D'], lead:['Специалист ДО','#F27BB0'], asst:['Ассистент','#FFD400'], client:['Клиент','#5FD1C2'],
-  acc:['Бухгалтер','#B9A0F2'], boss:['Руководитель','#F4F4F4'], done:['Закрыто','#3DD08A'] };
-const HOLD_ORDER = ['am','lead','asst','acc','client','boss','done'];
-const DL_LABEL = { am:'Сметы и отчёты', app:'Приложения клиентам', docs:'Счета и УПД', edo:'Всё в ЭДО' };
-/* cmon — месяц из базы Пульса, carch — номер листа «Закрытие …»; открыт что-то одно. cpicked — месяц выбран руками */
-let cmon = null, carch = null, cpicked = false, cfHolder = null, cfAm = null;
+const STATUS_COLS = ['Жду УПД','Нет сметы / отчёта','Жду уточнения / вносим правки','Готово и направлено','В ЭДО'];
+/* csel — выбранный месяц ('a:<номер листа>' или 'w:<ГГГГ-ММ>'), cpicked — выбран руками, cfStatus — фильтр по статусу */
+let csel = null, cpicked = false, cfStatus = null;
 
 const P = () => D.pulse || { me:{}, team:[], months:[], db:{} };
 const today = () => { const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
-const dnum = s => Date.UTC(+s.slice(0,4), +s.slice(5,7)-1, +s.slice(8,10))/864e5;
-const ddiff = (a,b) => dnum(a)-dnum(b);
-const dd = s => s ? s.slice(8,10)+'.'+s.slice(5,7) : '—';
-const plural = (n,a,b,c) => { n=Math.abs(n); const m10=n%10, m100=n%100; return m10===1&&m100!==11?a:m10>=2&&m10<=4&&(m100<10||m100>=20)?b:c; };
-const days = n => n+' '+plural(n,'день','дня','дней');
-
-function monthDoc(){ return P().db['months/'+cmon] || null; }
-function monthRows(){ const pre = 'months/'+cmon+'/rows/'; const db = P().db;
-  return Object.keys(db).filter(p=>p.indexOf(pre)===0).map(p=>Object.assign({ id:p.slice(pre.length), path:p }, db[p])); }
-/* 'package' — клиент согласует готовый пакет (по умолчанию); 'advance' — приложение согласовано заранее (только октябрь 2026 и раньше) */
-function approvalMode(m){ m = m || monthDoc() || {}; if (m.approval==='package' || m.approval==='advance') return m.approval;
-  const id = m.id || cmon || ''; return id && id <= '2026-10' ? 'advance' : 'package'; }
-const needsReport = r => /отч[её]т/i.test(r.need||'');
-const dlKeys = mode => mode==='package' ? ['am','docs','app','edo'] : ['am','app','docs','edo'];
-function dlLabel(k, mode){ return k==='app' && (mode||approvalMode())==='package' ? 'Пакет документов клиенту' : DL_LABEL[k]; }
-function stepsFor(r){
-  const pack = approvalMode()==='package';
-  const s = [{k:'am', t: r.need ? 'От аккаунта: '+r.need : 'Материалы от аккаунта', who:'am', dl:'am'}];
-  const chkDl = pack ? 'docs' : 'app';
-  if (r.checker==='Аккаунт') s.push({k:'chk', t:'Аккаунт проверил приложение и суммы', who:'am', dl:chkDl});
-  if (r.checker==='Специалист ДО') s.push({k:'chk', t:'Специалист ДО проверил приложение и суммы', who:'lead', dl:chkDl});
-  const docs = () => {
-    if (r.entity==='ООО') { s.push({k:'bill', t: pack ? 'Приложение готово, счёт отправлен бухгалтеру' : 'Счёт отправлен бухгалтеру', who:'asst', dl:'docs'}); s.push({k:'upd', t:'УПД получен от бухгалтера', who:'acc'}); }
-    else s.push({k:'docs', t: pack ? 'Приложение, счёт и УПД подготовлены' : 'Счёт и УПД подготовлены', who:'asst', dl:'docs'});
-  };
-  if (pack) {
-    docs();
-    s.push({k:'app', t:'Пакет отправлен клиенту: приложение, счёт, УПД' + (needsReport(r) ? ', отчёт' : ''), who:'asst', dl:'app'});
-    s.push(r.channel===CH_AM ? {k:'appr', t:'Аккаунт получил от клиента согласование пакета или правки', who:'am'}
-                             : {k:'appr', t:'Клиент согласовал пакет документов', who:'client'});
-  } else {
-    s.push({k:'app', t:'Приложение отправлено клиенту', who:'asst', dl:'app'});
-    s.push(r.channel===CH_AM ? {k:'appr', t:'Аккаунт получил согласование или правки от клиента', who:'am'}
-                             : {k:'appr', t:'Клиент согласовал приложение', who:'client'});
-    docs();
-  }
-  s.push({k:'edo', t:'Выгружено в ЭДО', who:'asst', dl:'edo'});
-  s.push({k:'sign', t:'Подписано нашим руководителем в ЭДО', who:'boss'});
-  return s;
-}
-function rowState(r){
-  const steps = stepsFor(r), st = r.steps||{}, m = monthDoc()||{}, dl = m.dl||{};
-  let cur = null, since = m.open || today(), doneN = 0;
-  for (const s of steps){ const v = st[s.k]; if (v && (v.d||v.skip)) { doneN++; if (v.d && v.d > since) since = v.d; continue; } if (!cur) cur = s; }
-  if (!cur) return { steps, cur:null, holder:'done', doneN, total:steps.length, late:0 };
-  const due = cur.dl ? ((cur.k==='am' && r.amDue) ? r.amDue : dl[cur.dl] || null) : null;
-  const t = today();
-  return { steps, cur, holder:cur.who, doneN, total:steps.length, due, late: due ? Math.max(0, ddiff(t,due)) : 0, left: due ? ddiff(due,t) : null, wait: Math.max(0, ddiff(t,since)) };
-}
-function sortRows(list){
-  const w = {}; HOLD_ORDER.forEach((k,i)=>w[k]=i);
-  return list.map(r=>({r, s:rowState(r)})).sort((a,b)=>{
-    if (!!a.s.cur !== !!b.s.cur) return a.s.cur ? -1 : 1;
-    if (b.s.late !== a.s.late) return b.s.late - a.s.late;
-    const al = a.s.left==null?99:a.s.left, bl = b.s.left==null?99:b.s.left; if (al!==bl) return al-bl;
-    if (w[a.s.holder]!==w[b.s.holder]) return w[a.s.holder]-w[b.s.holder];
-    return (a.r.order||0)-(b.r.order||0);
-  });
-}
-
-/* ---- кусочки разметки ---- */
-const duePill = s => s.late>0 ? `<span class="pill p-red">просрочка ${days(s.late)}</span>`
-  : s.due && s.left<=1 ? `<span class="pill p-orange">${s.left===0?'срок сегодня':'срок завтра'}</span>`
-  : s.due ? `<span class="pill p-grey">до ${dd(s.due)}</span>` : `<span class="pill p-grey">ждём ${days(s.wait||0)}</span>`;
-const holderPill = (rs, r) => {
-  if (!rs.cur) return r && !r.clientSigned ? '<span class="pill p-green">закрыто</span> <span class="pill p-orange">клиент не подписал</span>' : '<span class="pill p-green">закрыто</span>';
-  const [l,c] = WHO[rs.holder];
-  return `<span class="pill" style="background:${c}22;color:${c}">${l}</span> ` + duePill(rs);
-};
-const dots = (r, rs) => `<span class="cdots">${rs.steps.map(s=>{ const v=(r.steps||{})[s.k];
-  const c = v&&v.skip?'skip':v&&v.d?'done':rs.cur&&rs.cur.k===s.k?'cur':''; return `<i class="${c}" style="${c==='cur'?'--c:'+WHO[rs.holder][1]:''}"></i>`; }).join('')}</span>`;
-const entTag = r => `<span class="pill p-grey">${esc(r.entity)}</span>${r.kind&&r.kind!=='Основное'?` <span class="pill p-y">${esc(r.kind)}</span>`:''}`;
-
-/* строка проекта: нажатие раскрывает шаги (только просмотр) */
-function rowHTML(r, rs){
-  const st = r.steps||{}, dl = (monthDoc()||{}).dl||{};
-  const steps = rs.steps.map(x=>{ const v = st[x.k], done = v&&v.d, skip = v&&v.skip, cur = rs.cur&&rs.cur.k===x.k;
-    const due = x.dl ? ((x.k==='am'&&r.amDue)?r.amDue:dl[x.dl]) : null;
-    const meta = skip ? 'Не требуется' : done ? 'Готово '+dd(v.d)+(v.by?' · '+v.by:'') : WHO[x.who][0]+(due?' · срок '+dd(due):'');
-    return `<div class="cstep ${done?'done':skip?'skip':cur?'cur':''}" style="--c:${WHO[x.who][1]}"><i></i><div><div class="t">${esc(x.t)}</div><div class="s">${esc(meta)}</div></div><span></span></div>`; }).join('');
-  const cs = r.clientSigned;
-  const sign = `<div class="cstep ${cs?'done':''}" style="--c:${WHO.client[1]}"><i></i><div><div class="t">Клиент подписал в ЭДО</div><div class="s">${cs?'Готово'+(cs.d?' '+dd(cs.d):'')+(cs.by?' · '+esc(cs.by):''):'Не блокирует закрытие'}</div></div><span></span></div>`;
-  const link = st.am && st.am.link;
-  const extra = [r.comment && `<div class="cnote">${esc(r.comment)}</div>`, r.carry && `<div class="note" style="margin:0">Перенос на следующий месяц: ${esc(r.carry)}</div>`,
-    link && `<a href="${esc(link)}" target="_blank" rel="noopener" style="color:var(--y);font-size:12px">Смета / отчёт</a>`].filter(Boolean).join('');
-  return `<details class="crd"><summary class="row crow">
-    <div><div class="t">${esc(r.project)}</div><div class="s">${esc(r.am||'аккаунт не назначен')} · ${esc(rs.cur?rs.cur.t:'все шаги пройдены')}</div>
-      <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${entTag(r)} ${holderPill(rs, r)}</div></div>
-    <div style="text-align:right">${dots(r, rs)}<div class="s num" style="margin-top:4px">${rs.doneN}/${rs.total}</div></div></summary>
-    <div class="crd-b"><div class="csteps">${steps}${sign}</div>${extra}</div></details>`;
-}
-
-/* ---- выбор месяца ---- */
+const dd = s => s ? s.slice(8,10)+'.'+s.slice(5,7) : '';
 const normM = s => String(s||'').toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]+/g,' ').trim();
+
+/* месяц из названия листа → 'ГГГГ-ММ' (или '' если не распознан) */
+function labelKey(l){
+  const w = normM(l).split(' '), y = (normM(l).match(/20\d\d/)||[])[0];
+  for (let i = 0; i < 12; i++) if (w.indexOf(normM(MONF[i])) >= 0 || w.indexOf(normM(MON[i])) >= 0) return y ? y+'-'+String(i+1).padStart(2,'0') : '';
+  return '';
+}
+/* статус проекта из базы Пульса по отмеченным шагам */
+function stepStatus(r){
+  if (r.status && STATUS[r.status]) return r.status;
+  const st = r.steps || {}, ok = k => st[k] && (st[k].d || st[k].skip);
+  if (ok('edo') || ok('sign')) return 'В ЭДО';
+  if (!ok('am')) return 'Нет сметы / отчёта';
+  if (r.entity === 'ООО' && ok('bill') && !ok('upd')) return 'Жду УПД';
+  if (ok('app')) return 'Готово и направлено';
+  return 'Жду уточнения / вносим правки';
+}
+function dbRows(id){
+  const pre = 'months/'+id+'/rows/', db = P().db;
+  return Object.keys(db).filter(p=>p.indexOf(pre)===0).map(p=>db[p]).sort((a,b)=>(a.order||0)-(b.order||0))
+    .map(r=>{ const e = (r.steps||{}).edo; return { client:r.project, entity:r.entity, status:stepStatus(r), comment:r.comment||'', date: e && e.d ? dd(e.d) : '' }; });
+}
+/* все месяцы: листы «Закрытие …» + месяцы из базы, которых нет среди листов; свежие сверху */
+function closeSources(){
+  const p = P(), C = D.closing || [], list = [], have = new Set();
+  C.forEach((c,i)=>{ const k = labelKey(c.month); if (k) have.add(k); list.push({ v:'a:'+i, l:c.month, k, rows:() => c.rows||[], i }); });
+  p.months.forEach(id=>{ if (have.has(id)) return; const m = p.db['months/'+id] || {};
+    list.push({ v:'w:'+id, l:m.label || cap(ym(id)), k:id, rows:() => dbRows(id), i:-1 }); });
+  return list.sort((a,b)=> (b.k||'').localeCompare(a.k||'') || b.i - a.i);
+}
 function prevMonth(){ const d = new Date(); d.setDate(1); d.setMonth(d.getMonth()-1);
-  return { id: d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'), label: cap(MONF[d.getMonth()])+' '+d.getFullYear(), m: d.getMonth(), y: d.getFullYear() }; }
-/* лист «Закрытие …» за прошлый месяц: в названии есть месяц и (если указан) тот же год */
-function archIndexFor(pm){
-  const C = D.closing || [], mon = normM(MONF[pm.m]), monShort = normM(MON[pm.m]);
-  for (let i = C.length-1; i >= 0; i--) { const l = normM(C[i].month), yrs = l.match(/20\d\d/g);
-    if ((l.split(' ').indexOf(mon) >= 0 || l.split(' ').indexOf(monShort) >= 0) && (!yrs || yrs.indexOf(String(pm.y)) >= 0)) return i; }
-  return -1;
-}
-function pickDefaultMonth(){
-  const p = P(), C = D.closing || [], pm = prevMonth();
-  cmon = null; carch = null;
-  if (p.months.indexOf(pm.id) >= 0) { cmon = pm.id; return; }
-  const ai = archIndexFor(pm); if (ai >= 0) { carch = ai; return; }
-  /* за прошлый месяц ничего нет — показываем самый свежий из прошедших */
-  const past = p.months.filter(k=>k < today().slice(0,7));
-  if (past.length) { cmon = past[past.length-1]; return; }
-  if (C.length) { carch = C.length-1; return; }
-  if (p.months.length) cmon = p.months[p.months.length-1];
-}
-function monthOptions(){
-  const p = P(), C = D.closing || [];
-  const work = p.months.slice().reverse().map(k=>({ v:'w:'+k, l:(p.db['months/'+k]||{}).label || ym(k) }));
-  const seen = new Set(work.map(x=>normM(x.l)));
-  const arch = C.map((c,i)=>({ v:'a:'+i, l:c.month })).filter(x=>!seen.has(normM(x.l))).reverse();
-  return { work, arch };
-}
+  return { id: d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'), m: d.getMonth() }; }
 
 function renderClose(){
-  const p = P(), C = D.closing || [];
-  if (cpicked && ((cmon !== null && p.months.indexOf(cmon) < 0) || (carch !== null && !C[carch]))) cpicked = false;
-  if (!cpicked) pickDefaultMonth();
-  const { work, arch } = monthOptions(), curV = carch !== null ? 'a:'+carch : 'w:'+cmon, pm = prevMonth();
-  const isPrev = carch !== null ? archIndexFor(pm) === carch : cmon === pm.id;
+  const src = closeSources(), pm = prevMonth();
+  if (cpicked && !src.some(s=>s.v===csel)) cpicked = false;
+  if (!cpicked) { const s = src.find(s=>s.k===pm.id) || src.find(s=>s.k && s.k < today().slice(0,7)) || src[0]; csel = s ? s.v : null; cfStatus = null; }
+  const cur = src.find(s=>s.v===csel);
   let html = '';
-  if (work.length + arch.length) html += `<div class="ctop"><label class="msel"><span class="lbl">Месяц</span><select id="cmSel">
-      ${work.map(o=>`<option value="${esc(o.v)}"${o.v===curV?' selected':''}>${esc(o.l)}</option>`).join('')}
-      ${arch.length?`<optgroup label="Листы «Закрытие …»">${arch.map(o=>`<option value="${esc(o.v)}"${o.v===curV?' selected':''}>${esc(o.l)}</option>`).join('')}</optgroup>`:''}
-    </select></label>${isPrev?'<span class="pill p-y">прошлый месяц</span>':cpicked?'<button class="clink" id="cmPrev">к прошлому месяцу</button>':''}</div>`;
-  if (!work.length && !arch.length) html += `<div class="card"><h2>Закрытий пока нет</h2><div class="note">Здесь появится статус закрытия, когда откроют первый месяц.</div></div>`;
+  if (!cur) html = `<div class="card"><h2>Закрытий пока нет</h2><div class="note">Здесь появится статус закрытия, когда откроют первый месяц.</div></div>`;
   else {
+    const isPrev = cur.k === pm.id;
+    html += `<div class="ctop"><label class="msel"><span class="lbl">Месяц</span><select id="cmSel">
+      ${src.map(o=>`<option value="${esc(o.v)}"${o.v===csel?' selected':''}>${esc(o.l)}</option>`).join('')}
+      </select></label>${isPrev?'<span class="pill p-y">прошлый месяц</span>':cpicked?'<button class="clink" id="cmPrev">к прошлому месяцу</button>':''}</div>`;
     if (!isPrev && !cpicked) html += `<div class="note" style="margin:8px 0 0">За ${esc(MONF[pm.m])} закрытия пока нет — показан последний месяц, который есть.</div>`;
-    html += carch !== null ? archiveHTML() : !monthDoc() ? `<div class="card"><div class="note">Месяц не найден.</div></div>` : summaryHTML() + boardHTML();
+    html += statusHTML(cur);
   }
   $('#v-close').innerHTML = html;
   bindClose();
 }
-function summaryHTML(){
-  const m = monthDoc(), dl = m.dl||{}, t = today(), rows = monthRows();
-  const cnt = {}; HOLD_ORDER.forEach(k=>cnt[k]=[0,0]);
-  let unsigned = 0;
-  rows.forEach(r=>{ const s = rowState(r); cnt[s.holder][0]++; if (s.late>0) cnt[s.holder][1]++; if (!s.cur && !r.clientSigned) unsigned++; });
-  const pct = rows.length ? Math.round(cnt.done[0]/rows.length*100) : 0;
-  const pills = dlKeys(approvalMode()).filter(k=>dl[k]).map(k=>`<span class="pill ${cnt.done[0]<rows.length && dl[k]<t?'p-red':'p-grey'}">${dlLabel(k)} до ${dd(dl[k])}</span>`).join('');
-  return `<div class="card"><h2>${esc(m.label)} <small>${cnt.done[0]} из ${rows.length} закрыто</small></h2>
-    <div class="stack" style="margin:0 0 12px"><i style="width:${pct}%;background:var(--green)"></i></div>
-    ${pills?`<div class="chips" style="margin-bottom:12px">${pills}</div>`:''}
-    <div class="cballs">${HOLD_ORDER.filter(k=>k==='done'||cnt[k][0]).map(k=>`<button class="cball" data-h="${k}" aria-pressed="${cfHolder===k}" style="--c:${WHO[k][1]}">
-      <span class="n num">${cnt[k][0]}</span><span class="l">${k==='done'?'Закрыто':'Ждут: '+WHO[k][0].toLowerCase()}</span>${k!=='done'&&cnt[k][1]?`<span class="x">${cnt[k][1]} просроч.</span>`:''}</button>`).join('')}</div>
-    ${unsigned?`<div class="note" style="margin-top:10px">Клиент ещё не подписал в ЭДО: ${unsigned}.</div>`:''}
-    <div class="note" style="margin-top:6px">Только просмотр. Нажмите на плитку, чтобы оставить в списке только эти проекты.</div></div>`;
-}
-function boardHTML(){
-  let list = monthRows();
-  const ams = [...new Set(list.map(r=>r.am).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
-  if (cfAm && ams.indexOf(cfAm) < 0) cfAm = null;
-  if (cfHolder) list = list.filter(r=>rowState(r).holder===cfHolder);
-  if (cfAm) list = list.filter(r=>r.am===cfAm);
-  const f = [];
-  if (cfHolder) f.push(`<button class="chip" data-unf="h" aria-pressed="true">${cfHolder==='done'?'Закрыто':'Ждут: '+WHO[cfHolder][0].toLowerCase()} ✕</button>`);
-  if (cfAm) f.push(`<button class="chip" data-unf="am" aria-pressed="true">${esc(cfAm)} ✕</button>`);
-  return `<div class="card"><h2>Проекты <small>${list.length} · сначала то, что горит</small></h2>
-    <div class="chips">${ams.map(a=>`<button class="chip" data-am="${esc(a)}" aria-pressed="${cfAm===a}">${esc(a)}</button>`).join('')}</div>
-    ${f.length?`<div class="cfilt"><span class="note" style="margin:0">Фильтр:</span>${f.join('')}${f.length>1?'<button class="clink" data-unf="all">сбросить всё</button>':''}</div>`:''}
-    <div class="list">${sortRows(list).map(({r,s})=>rowHTML(r,s)).join('') || '<div class="note">Под фильтр ничего не попало.</div>'}</div></div>`;
-}
-/* старые листы «Закрытие …»: статус по каждому клиенту */
-function archiveHTML(){
-  const mm = (D.closing||[])[carch]; if (!mm) return '<div class="card"><div class="note">Листа нет.</div></div>';
-  const rows = mm.rows || [], cnt = {};
-  rows.forEach(r=>{ const k = r.status || '—'; cnt[k] = (cnt[k]||0)+1; });
-  const keys = Object.keys(STATUS).filter(k=>cnt[k]).concat(Object.keys(cnt).filter(k=>!STATUS[k]));
+function statusHTML(cur){
+  const rows = cur.rows().filter(r=>r && (r.client||'').trim()), cnt = {};
+  rows.forEach(r=>{ const k = r.status || 'Не начато'; cnt[k] = (cnt[k]||0)+1; });
+  const extra = Object.keys(cnt).filter(k=>STATUS_COLS.indexOf(k) < 0);
   const done = cnt['В ЭДО'] || 0, pct = rows.length ? Math.round(done/rows.length*100) : 0;
-  const order = Object.keys(STATUS), w = s => { const i = order.indexOf(s); return i<0 ? -1 : i; };
-  const sorted = rows.slice().sort((a,b)=>w(a.status)-w(b.status));
-  return `<div class="card"><h2>${esc(mm.month)} <small>${done} из ${rows.length} в ЭДО</small></h2>
+  const tile = (k, n, c) => `<button class="cball" data-st="${esc(k)}" aria-pressed="${cfStatus===k}" style="--c:${c}"><span class="n num">${n}</span><span class="l">${esc(k)}</span></button>`;
+  const list = cfStatus && cfStatus !== 'Всего' ? rows.filter(r=>(r.status||'Не начато')===cfStatus) : rows;
+  return `<div class="card"><h2>${esc(cur.l)} <small>${done} из ${rows.length} в ЭДО</small></h2>
       <div class="stack" style="margin:0 0 12px"><i style="width:${pct}%;background:var(--green)"></i></div>
-      <div class="chips" style="margin:0">${keys.map(k=>`<span class="pill ${(STATUS[k]||['p-grey'])[0]}">${esc(k)}: ${cnt[k]}</span>`).join('')}</div>
-      <div class="note" style="margin-top:10px">Из листа «Закрытие …» в таблице, только просмотр.</div></div>
-    <div class="card"><h2>Клиенты <small>${rows.length}</small></h2>
-    <div class="list">${sorted.map(r=>`<div class="row"><div><div class="t">${esc(r.client)}</div><div class="s">${esc(r.entity)}${r.comment?' · '+esc(r.comment):''}${r.date?' · '+esc(r.date):''}</div></div>
-      <div style="align-self:center"><span class="pill ${(STATUS[r.status]||['p-grey'])[0]}">${esc(r.status||'—')}</span></div></div>`).join('') || '<div class="note">Пусто.</div>'}</div></div>`;
+      <div class="cballs">${tile('Всего', rows.length, 'var(--ink)')}${STATUS_COLS.concat(extra).map(k=>tile(k, cnt[k]||0, (STATUS[k]||[0,'var(--muted)'])[1])).join('')}</div>
+      <div class="note" style="margin-top:10px">Только просмотр. Нажмите на плитку, чтобы оставить в списке только этих клиентов.</div></div>
+    <div class="card"><h2>Клиенты <small>${list.length}${cfStatus&&cfStatus!=='Всего'?' · '+esc(cfStatus):''}</small></h2>
+    <div class="list">${list.map((r,i)=>`<div class="row"><div><div class="t">${i+1}. ${esc(r.client)}</div><div class="s">${[r.entity, r.comment, r.date].filter(Boolean).map(esc).join(' · ')}</div></div>
+      <div style="align-self:center;text-align:right"><span class="pill ${(STATUS[r.status]||['p-grey'])[0]}">${esc(r.status||'Не начато')}</span></div></div>`).join('') || '<div class="note">Пусто.</div>'}</div></div>`;
 }
-
 function bindClose(){
   const root = $('#v-close');
   root.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
-    const d = b.dataset;
-    if (b.id === 'cmPrev') { cpicked = false; cfHolder = null; cfAm = null; renderClose(); return; }
-    if (d.h) { cfHolder = cfHolder===d.h ? null : d.h; renderClose(); return; }
-    if (d.am !== undefined) { cfAm = cfAm===d.am ? null : d.am; renderClose(); return; }
-    if (d.unf) { if (d.unf!=='am') cfHolder = null; if (d.unf!=='h') cfAm = null; renderClose(); return; }
+    if (b.id === 'cmPrev') { cpicked = false; renderClose(); return; }
+    if (b.dataset.st) { cfStatus = cfStatus===b.dataset.st ? null : b.dataset.st; cpicked = true; renderClose(); }
   };
-  root.onchange = e => { const t = e.target; if (t.id !== 'cmSel') return;
-    const v = t.value; if (v.indexOf('a:')===0) { carch = +v.slice(2); cmon = null; } else { carch = null; cmon = v.slice(2); }
-    cpicked = true; cfHolder = null; cfAm = null; renderClose(); };
+  root.onchange = e => { if (e.target.id !== 'cmSel') return; csel = e.target.value; cpicked = true; cfStatus = null; renderClose(); };
 }
 
 try { const t = localStorage.getItem('tab'); if (['debt','load','close'].includes(t)) view = t; } catch(e){}
